@@ -27,6 +27,7 @@ git status --porcelain
 Stop if a command fails, the final SHA differs from the agreed revision or the status output is nonempty. Inspect the source and build scripts before running code. Record the SHA, your platform, shell, tool versions and whether this is your first use. Start a timer and note the first instruction that requires help.
 
 ```bash
+npm run sdk:prepare && npm run sdk:verify
 npm ci --ignore-scripts
 npm run build
 ```
@@ -63,10 +64,10 @@ node apps/cli/dist/bin.js inspect --network quickstart --evidence-store "$fixtur
 
 If any attempt is pending, pause the exercise, keep the original shell, seed and evidence, and follow the [recovery guide](tutorial-local-fixture.md#apply-and-verify). Resolve the same hash before any further apply. Never replace the store, edit the journal or force a reset. If nothing was pending, record recovery as a walkthrough only.
 
-Once finished, stop only the container you started. Keep evidence private if you need to investigate a result.
+Once finished, return to the shell that saved `container_id` in Quick Start step 2. Stop only that container. Keep evidence private if you need to investigate a result.
 
 ```bash
-docker stop reseed-quickstart
+docker stop "$container_id"
 unset RESEED_TEST_SEED
 ```
 

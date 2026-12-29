@@ -14,24 +14,27 @@ The candidate packages now use `@reseed-labs`. The command remains `reseed`. If 
 
 ### Prerequisites
 
-- Node.js `>= 22.13.0` for development, `>= 22.12.0` for packaged runtime
+- Node.js `24.13.0` with npm `11.6.2` for canonical SDK preparation, Node.js `>= 22.13.0` for development and `>= 22.12.0` for packaged runtime
 - Docker (only for the local Quickstart container and the E2E suite)
 
 ### 1. Install and build
 
 ```bash
-npm ci
+npm run sdk:prepare && npm run sdk:verify
+npm ci --ignore-scripts
 npm run build
 ```
 
 ### 2. Start a local Quickstart network
 
+Keep this shell open through cleanup. The first command saves the container ID so cleanup can target this instance even if its name is reused. Stop here if Docker reports an error.
+
 ```bash
-docker run -d --rm \
+container_id="$(docker run -d --rm \
   -p 127.0.0.1:8000:8000 \
   --name reseed-quickstart \
   docker.io/stellar/quickstart@sha256:d44068b0032099bb3722c95f5ded46b715393a1a977edc56512aea79b44e3f8b \
-  --local --enable rpc
+  --local --enable rpc)"
 ```
 
 Wait for both RPC and Friendbot. RPC alone can report healthy during faucet startup. This local-only check uses fresh disposable test accounts separate from the fixture. Allow two minutes. Continue only after the readiness message.
@@ -69,7 +72,7 @@ node apps/cli/dist/bin.js inspect --network quickstart --evidence-store "$fixtur
 Stop the disposable network when finished. Keep the evidence directory if you need to investigate a result.
 
 ```bash
-docker stop reseed-quickstart
+docker stop "$container_id"
 unset RESEED_TEST_SEED
 ```
 

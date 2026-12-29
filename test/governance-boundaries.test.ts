@@ -54,6 +54,12 @@ function collectFiles(dir: string, exts: readonly string[]): string[] {
 }
 
 describe("AGENTS.md governance boundaries", () => {
+  it("keeps generated review artifacts outside ESLint while linting workspace sources", async () => {
+    const eslint = new ESLint({ cwd: ROOT });
+    await expect(eslint.isPathIgnored("artifacts/review/generated.cjs")).resolves.toBe(true);
+    await expect(eslint.isPathIgnored("apps/cli/src/cli.ts")).resolves.toBe(false);
+  });
+
   it("establishes packages/stellar, packages/core, and apps/cli with pinned SDK", () => {
     const rootPkg = readPackageJson("package.json");
     const stellarPkg = readPackageJson("packages/stellar/package.json");
@@ -65,9 +71,20 @@ describe("AGENTS.md governance boundaries", () => {
     expect(corePkg.dependencies?.["@stellar/stellar-sdk"]).toBeUndefined();
     expect(cliPkg.dependencies?.["@stellar/stellar-sdk"]).toBeUndefined();
 
-    const sdkVersion = stellarPkg.dependencies?.["@stellar/stellar-sdk"];
-    expect(sdkVersion).toBeDefined();
-    expect(sdkVersion).toMatch(/^\d+\.\d+\.\d+$/);
+    const policy = readJson("release/stellar-sdk.json") as { version: string; integrity: string };
+    expect(policy.version).toMatch(/^\d+\.\d+\.\d+-reseed-fetch\.\d+$/);
+    const archive = `artifacts/stellar-sdk/stellar-stellar-sdk-${policy.version}.tgz`;
+    expect(stellarPkg.dependencies?.["@stellar/stellar-sdk"]).toBe(`file:../../${archive}`);
+    const lock = readJson("package-lock.json") as { packages: Record<string, {
+      resolved?: string; version?: string; integrity?: string;
+    }> };
+    const sdkPaths = Object.keys(lock.packages).filter((path) => path.endsWith("node_modules/@stellar/stellar-sdk"));
+    expect(sdkPaths).toEqual(["packages/stellar/node_modules/@stellar/stellar-sdk"]);
+    expect(lock.packages["packages/stellar/node_modules/@stellar/stellar-sdk"]).toMatchObject({
+      resolved: `file:${archive}`, version: policy.version, integrity: policy.integrity,
+    });
+    expect(`sha512-${createHash("sha512").update(readFileSync(join(ROOT, archive))).digest("base64")}`)
+      .toBe(policy.integrity);
   });
 
   it("enforces strict TypeScript configuration across all workspaces", () => {

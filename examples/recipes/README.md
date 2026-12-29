@@ -23,7 +23,8 @@ A `quickstart` fixture with:
 ### Validate, plan, and preview (offline / read-only)
 
 ```bash
-npm ci
+npm run sdk:prepare && npm run sdk:verify
+npm ci --ignore-scripts
 npm run build
 
 # Use any local test-only value; never a real secret.
@@ -50,6 +51,13 @@ unsupported live and halt with exit `7`**. Prefer `validate` / `plan` /
 the SAC steps to deploy. See the
 [CLI Usage Guide](../../docs/cli-usage.md) for flags, exit codes, checkpoint
 and evidence behavior.
+
+## Disposable Testnet trustline
+
+The [Testnet trustline recipe](testnet-trustline.manifest.json) declares
+two Friendbot-funded accounts and one RST trustline. The
+[evidence walkthrough](../../docs/testnet-trustline-evidence.md) describes
+the approved execution, repeat, and limit-update checks.
 
 ## Adding a recipe
 

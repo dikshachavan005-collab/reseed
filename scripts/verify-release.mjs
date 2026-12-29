@@ -1,26 +1,21 @@
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { consumerInstallArgs } from "./release-lib.mjs";
+import { auditConsumer, consumerInstallArgs, runReleaseStep } from "./release-lib.mjs";
+import { verifySdkConsumer } from "./stellar-distribution.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const npm = process.env.npm_execpath;
 if (!npm) throw new Error("Run through npm run release:verify.");
 const scratch = await mkdtemp(join(tmpdir(), "reseed-verify-"));
 const output = join(scratch, "archives");
-function run(args, cwd = root) {
-  const result = spawnSync(process.execPath, args, { cwd, encoding: "utf8", maxBuffer: 10 * 1024 * 1024 });
-  if (result.status !== 0) throw new Error(`Release verification failed: ${result.stderr || result.stdout}`);
-  return result.stdout.trim();
-}
 try {
-  run([npm, "run", "release:pack", "--", "--output", output]);
+  runReleaseStep("Archive build", [npm, "run", "release:pack", "--", "--output", output], root);
   const manifest = JSON.parse(await readFile(join(output, "release-manifest.json"), "utf8"));
   const repeat = join(scratch, "repeat");
-  run([npm, "run", "release:pack", "--", "--output", repeat]);
+  runReleaseStep("Repeat archive build", [npm, "run", "release:pack", "--", "--output", repeat], root);
   const second = JSON.parse(await readFile(join(repeat, "release-manifest.json"), "utf8"));
   if (JSON.stringify(manifest) !== JSON.stringify(second)) throw new Error("Repeated archive hashes differ.");
   for (const item of manifest.artifacts) {
@@ -28,7 +23,13 @@ try {
     if (hash !== item.sha256) throw new Error("Archive checksum mismatch.");
   }
   const archives = manifest.artifacts.map((item) => join(output, item.filename));
-  run([npm, ...consumerInstallArgs(archives)], scratch);
+  await writeFile(join(scratch, "package.json"), JSON.stringify({ name: "reseed-consumer", version: "0.0.0", private: true }));
+  const stage = JSON.parse(await readFile(join(root, "release/stellar-sdk-stage-lock.json"), "utf8"));
+  runReleaseStep("Consumer lock resolution", [npm, ...consumerInstallArgs(archives)], scratch);
+  const consumerLock = JSON.parse(await readFile(join(scratch, "package-lock.json"), "utf8"));
+  verifySdkConsumer(consumerLock, stage);
+  auditConsumer(npm, scratch, undefined, Object.keys(consumerLock.packages).length - 1);
+  runReleaseStep("Consumer install", [npm, "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], scratch);
   const license = await readFile(join(root, "LICENSE"), "utf8");
   if (!/^ +Copyright 2026 Reseed Labs\s*$/m.test(license)) throw new Error("Unconfirmed license attribution.");
   for (const item of manifest.artifacts) {
@@ -40,16 +41,27 @@ try {
     }
   }
   const cli = join(scratch, "node_modules/@reseed-labs/cli/dist/bin.js");
-  if (run([cli, "--version"], scratch) !== manifest.version) throw new Error("CLI version mismatch.");
+  if (runReleaseStep("CLI version check", [cli, "--version"], scratch) !== manifest.version) {
+    throw new Error("CLI version mismatch.");
+  }
   await writeFile(join(scratch, "manifest.json"), JSON.stringify({ version: 1, network: "quickstart",
     seed: { mode: "env", envVar: "RESEED_TEST_SEED", testOnly: true },
     accounts: [{ alias: "alice", source: "derived" }] }));
-  run([cli, "validate", join(scratch, "manifest.json"), "--json"], scratch);
+  runReleaseStep("CLI validation", [cli, "validate", join(scratch, "manifest.json"), "--json"], scratch);
+  runReleaseStep("CLI fixture generation", [cli, "init", "fixture", "--network", "quickstart", "--template", "trustline", "--json"], scratch);
+  const generatedPlan = JSON.parse(
+    runReleaseStep("CLI fixture planning", [cli, "plan", "fixture/reseed.json", "--profile", "default", "--json"], scratch),
+  );
+  if (!generatedPlan.steps.some((step) => step.kind === "trustline")) {
+    throw new Error("Installed CLI did not plan the generated trustline fixture.");
+  }
   await writeFile(join(scratch, "consumer.mts"), `import { CLI_EXIT_CODES } from "@reseed-labs/cli";
 import { validateAndBuildExecutionPlan } from "@reseed-labs/core";
-import { getExpectedPassphrase } from "@reseed-labs/stellar";
+import { getExpectedPassphrase, StellarRpcClient, type RpcAccountInspection } from "@reseed-labs/stellar";
+const rpc = new StellarRpcClient("quickstart");
+const inspect: (account: string) => Promise<RpcAccountInspection> = rpc.inspectAccount.bind(rpc);
 if (typeof CLI_EXIT_CODES !== "object" || typeof validateAndBuildExecutionPlan !== "function" ||
-    typeof getExpectedPassphrase !== "function") throw new Error("Unexpected package exports.");
+    typeof getExpectedPassphrase !== "function" || typeof inspect !== "function") throw new Error("Unexpected package exports.");
 `);
   // Keep ambient types from the workspace or a parent directory out of the consumer.
   await writeFile(join(scratch, "tsconfig.json"), JSON.stringify({
@@ -59,8 +71,8 @@ if (typeof CLI_EXIT_CODES !== "object" || typeof validateAndBuildExecutionPlan !
     },
     files: ["consumer.mts"],
   }));
-  run([join(root, "node_modules/typescript/bin/tsc"), "--project", "tsconfig.json"], scratch);
-  run([join(scratch, "consumer.mjs")], scratch);
+  runReleaseStep("Consumer typecheck", [join(root, "node_modules/typescript/bin/tsc"), "--project", "tsconfig.json"], scratch);
+  runReleaseStep("Consumer import check", [join(scratch, "consumer.mjs")], scratch);
   console.log("Release archives, isolated install, CLI and TypeScript consumer verified.");
 } finally {
   await rm(scratch, { recursive: true, force: true });

@@ -21,7 +21,7 @@ The [historical release assessment](roadmap/audits/phase-1-20/12-release-readine
 
 - [ ] `npm run check` and `npm run build` pass locally from a clean `npm ci`.
 - [ ] CI green: Linux **and** Windows jobs (`ci.yml`), Disposable Quickstart E2E (`e2e-quickstart.yml`), Dependency Review, and CodeQL.
-- [ ] `npm audit` shows no unaddressed vulnerabilities; any accepted exception is recorded on the release issue/PR.
+- [ ] Verify the [governed Fetch SDK inputs](fetch-sdk-distribution.md) before installation. Audit the workspace and the [isolated archive consumer](package-distribution.md#if-the-consumer-audit-fails). Require zero production findings in both graphs and keep the high-severity workspace gate.
 - [ ] `package-lock.json` committed and in sync with the manifests.
 
 ### Security and scope guardrails
