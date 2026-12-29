@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -86,6 +86,19 @@ async function makeFixtureRoot(): Promise<string> {
   );
   return root;
 }
+
+it("documents SDK verification, safe install and both audits before building", async () => {
+  const guide = await readFile(join(ROOT, "docs/developer-onboarding.md"), "utf8");
+  const setup = guide.match(/```bash\r?\n([\s\S]*?)```/)?.[1];
+  expect(setup?.trim().split(/\r?\n/).map((line) => line.trim())).toEqual([
+    "npm run sdk:prepare && npm run sdk:verify",
+    "npm ci --ignore-scripts",
+    "npm audit --audit-level=high",
+    "npm audit --omit=dev --audit-level=info",
+    "npm run build",
+    "npm run check",
+  ]);
+});
 
 describe("docs drift checker script", () => {
   it("passes on the real repository corpus", async () => {

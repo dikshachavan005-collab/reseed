@@ -14,14 +14,16 @@ the [Phase 1-20 audit](roadmap/audits/phase-1-20/README.md) before changing code
    revision's CI and evidence before relying on a recorded result (for example,
    `git rev-parse HEAD` plus the corresponding hosted CI and audit evidence).
 2. Use Node.js `24.13.0`, npm `11.6.2` and `tar` to prepare the pinned SDK.
-   Verify the SDK and lock before installing. Stop if any verification or
-   audit fails. See [Fetch-only SDK preparation](fetch-sdk-distribution.md#prepare-a-clean-checkout)
+   Verify the SDK and lock, install with lifecycle scripts disabled, then
+   run the workspace and production audits before building. Stop if any command
+   fails. See [Fetch-only SDK preparation](fetch-sdk-distribution.md#prepare-a-clean-checkout)
    for the offline archive option.
 
    ```bash
    npm run sdk:prepare && npm run sdk:verify
-   npm audit --omit=dev --audit-level=info
    npm ci --ignore-scripts
+   npm audit --audit-level=high
+   npm audit --omit=dev --audit-level=info
    npm run build
    npm run check
    ```
